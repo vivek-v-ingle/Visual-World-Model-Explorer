@@ -11,10 +11,13 @@ World Models enable robots to "imagine" the future consequences of their actions
 **Visual World Model Explorer** breaks open this black box by providing:
 1. **Interactive Neural Network Debugger:** Step sequentially through every layer and tensor operation (Encoder, Latent Space, Causal Dynamics, Spatial Softmax, CEM Latent MPC, and Waypoint Heads).
 2. **Multi-Model Support:** Compare different world model paradigms side-by-side:
-   - **Spatial-Coordinate Latent World Models (e.g. OSVI-WM):** ResNet + Autoregressive Transformer + Differentiable Spatial Softmax.
-   - **Joint-Embedding Feature-Space World Models (e.g. Demo-JEPA):** V-JEPA 2.1 ViT-Giant + Dreamer Predictor + Action-Conditioned CEM Latent Planning.
-   - **DINO-WM (Meta FAIR):** DINOv2 ViT-S/14 ($224 \times 224$) + 6-Layer ViTPredictor + CEM Planning.
+   - **LeWorldModel (`lewm`, FR10-Trained):** Scratch ViT-Tiny/16 ($224 \times 224$) + 6-Layer `ARPredictor` + `SIGReg` (10.96M params), ~20 ms/step on Fairino FR10.
    - **JEPA-WM (DINOv3):** DINOv3 ViT-L/16 ($256 \times 256$) + 12-Layer Deep Latent Predictor + Subgoal Cross-Attention.
+   - **V-JEPA 2 AC (Meta FAIR):** V-JEPA 2 ViT-G/16 1B ($256 \times 256$) + 24-Layer Action-Conditioned Predictor (`vjepa2_ac_droid`).
+   - **DINO-WM (Meta FAIR):** DINOv2 ViT-S/14 ($224 \times 224$) + 6-Layer ViTPredictor + CEM Planning.
+   - **Demo-JEPA:** V-JEPA 2.1 ViT-Giant + Dreamer Predictor + Action-Conditioned CEM Latent Planning.
+   - **OSVI-WM:** ResNet + Autoregressive Transformer + Differentiable Spatial Softmax.
+   - **VILMA Baseline:** Classical YOLOv8x + MediaPipe 21-Hand 3D tracking + GMM + DMP baseline.
 3. **Hardware Grounding & 3D Visualizer:** Synchronized trajectory visualizer showing how abstract latent forecasts translate into physical robot paths (3D Cartesian coordinates and 7-DoF joint deltas).
 4. **Interactive Mathematical Sandboxes:** Experiment with differentiable spatial softmax formulas, token attention distributions, and cross-attention matching in real time.
 
@@ -31,20 +34,26 @@ graph TD
     UI[🖥️ Streamlit Interactive UI / app.py] --> Manager[🧠 State & Debugger Manager: core/manager.py]
     Manager --> Base[🔌 Abstract Backend Plugin: core/types.py]
     
+    Base --> LEWM[⚡ LeWorldModel Backend: backends/lewm/]
+    Base --> VJEPA2[🎬 V-JEPA 2 AC Backend: backends/vjepa2_ac/]
     Base --> OSVI[📍 OSVI-WM Backend: backends/osvi/]
     Base --> JEPA[🧠 Demo-JEPA Backend: backends/jepa/]
     Base --> DINO[🦕 DINO-WM Backend: backends/dino_wm/]
     Base --> JEPA3[🧠 JEPA-WM DINOv3 Backend: backends/jepa_wm/]
+    Base --> VILMA[📊 VILMA Backend: backends/vilma/]
 
-    OSVI --> Vis[📊 Visualizers & 3D Plots: visualizers/plots.py]
+    LEWM --> Vis[📊 Visualizers & 3D Plots: visualizers/plots.py]
+    VJEPA2 --> Vis
+    OSVI --> Vis
     JEPA --> Vis
     DINO --> Vis
     JEPA3 --> Vis
+    VILMA --> Vis
     Vis --> UI
 
     class UI ui;
     class Manager,Base core;
-    class OSVI,JEPA,DINO,JEPA3,Vis model;
+    class LEWM,VJEPA2,OSVI,JEPA,DINO,JEPA3,VILMA,Vis model;
 ```
 
 ---
@@ -86,8 +95,13 @@ Open `http://localhost:8501` in your browser.
 Visual-World-Model-Explorer/
 ├── app.py                      # Main entry point & model-isolated dashboard
 ├── backends/
+│   ├── lewm/                   # LeWorldModel (ViT-Tiny/16 + ARPredictor + SIGReg) backend
+│   ├── vjepa2_ac/              # V-JEPA 2 AC (ViT-G/16 1B + 24L AC) backend
+│   ├── dino_wm/                # DINO-WM (DINOv2 ViT-S/14) backend
+│   ├── jepa_wm/                # JEPA-WM (DINOv3 ViT-L/16) backend
+│   ├── jepa/                   # Demo-JEPA backend implementation
 │   ├── osvi/                   # OSVI-WM backend implementation
-│   └── jepa/                   # Demo-JEPA backend implementation
+│   └── vilma/                  # VILMA 3D tracking baseline backend
 ├── core/
 │   ├── manager.py              # Central session state & debugger manager
 │   ├── types.py                # Abstract BaseModelBackend definition

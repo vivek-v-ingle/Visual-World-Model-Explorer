@@ -58,11 +58,15 @@ def get_manager() -> VisualExplorerManager:
         from backends.dino_wm.dino_wm_backend import DINOWMBackend
         from backends.jepa_wm.jepa_wm_backend import JEPAWMBackend
         from backends.vilma.vilma_backend import VILMABackend
+        from backends.lewm.lewm_backend import LeWMBackend
+        from backends.vjepa2_ac.vjepa2_ac_backend import VJEPA2ACBackend
 
         manager.register_backend("FastWAM (Mock)", MockFastWAMBackend())
         manager.register_backend("Demo-JEPA", DemoJEPABackend())
         manager.register_backend("DINO-WM", DINOWMBackend())
         manager.register_backend("JEPA-WM", JEPAWMBackend())
+        manager.register_backend("V-JEPA 2 AC", VJEPA2ACBackend())
+        manager.register_backend("LeWorldModel", LeWMBackend())
         manager.register_backend("VILMA Baseline", VILMABackend())
         
         st.session_state["manager"] = manager

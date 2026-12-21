@@ -105,3 +105,72 @@ elif active_model == "Demo-JEPA":
         st.markdown("### 🦾 7-DoF Robot Controller Interface")
         st.write("**Role:** Directly streams planned continuous action commands to physical robot controllers (Fairino FR10 / Sawyer).")
         st.write("**Safety:** Cartesian delta clamping (max 100mm/step) and adaptive goal advancement ($D_k < 1.0$).")
+
+elif active_model == "LeWorldModel":
+    tabs = st.tabs([
+        "1. Scratch ViT-Tiny/16 Encoder",
+        "2. 192-Dim Latent Space + SIGReg",
+        "3. 6-Layer ARPredictor",
+        "4. CEM Latent Planner (~20 ms)",
+        "5. Fairino FR10 + ZED 3D Grounding",
+    ])
+
+    with tabs[0]:
+        st.markdown("### 🔎 Scratch ViT-Tiny/16 Encoder + MLP Projector")
+        st.write("**Role:** Encodes `224 x 224` RGB observations directly from pixels without any external pretrained DROID/ImageNet backbone.")
+        st.write("**Input:** RGB frame history `[B, 3, 3, 224, 224]` (`history_size = 3`).")
+        st.write("**Output:** `196` patch tokens (`14 x 14` grid) projected via `MLP(192 -> 512 -> 192)`.")
+        st.write("**Total Model Size:** `10.96M` parameters.")
+
+    with tabs[1]:
+        st.markdown("### 🌌 192-Dim Latent Space & `SIGReg` Regularizer")
+        st.write("**Role:** Prevents latent representation collapse during end-to-end training on small robot datasets (10 FR10 episodes).")
+        st.write("**Loss Function:** Next-embedding MSE (`val_mse = 0.02079`) + `SIGReg` isotropic Gaussian regularization.")
+        st.write("**Live FR10 Fidelity:** `0.1021` mean 1-step L1 prediction error (lowest across all 4 tested models).")
+
+    with tabs[2]:
+        st.markdown("### 🔮 6-Layer Autoregressive `ARPredictor`")
+        st.write("**Role:** Predicts future latent embeddings conditioned on past context embeddings and 7-DoF action embeddings.")
+        st.write("**Specs:** `depth=6`, `heads=6`, `mlp_dim=768`, `hidden_dim=192`, `history_size=3`.")
+
+    with tabs[3]:
+        st.markdown("### ⚡ Fast CEM Latent Planner (`LeWMRunner`)")
+        st.write("**Role:** Optimizes 7-DoF Cartesian delta actions in latent space with `~20 ms/step` latency (`~32 s` per 40-step cycle).")
+        st.write("**Config:** `cem_steps=3`, `samples=64`, `horizon=2`, `topk=8` (action stats normalized from FR10 episodes).")
+
+    with tabs[4]:
+        st.markdown("### 🦾 Fairino FR10 + ZED 3D Grounding")
+        st.write("**Role:** Executes 7-DoF commands on the Fairino FR10 with calibrated ZED 2 extrinsics (`config/zed_extrinsics.yaml`) and `Z >= 80.5 mm` anti-crush floor.")
+
+elif active_model == "V-JEPA 2 AC":
+    tabs = st.tabs([
+        "1. V-JEPA 2 ViT-G/16 (1B) Encoder",
+        "2. 24-Layer AC Predictor",
+        "3. Memory-Safe Frame Windowing",
+        "4. CEM Latent MPC Planner",
+        "5. Fairino FR10 Execution",
+    ])
+
+    with tabs[0]:
+        st.markdown("### 👁️ V-JEPA 2 ViT-G/16 (1B Parameter) Encoder")
+        st.write("**Role:** Extracts dense spatio-temporal visual patch tokens from `256 x 256` RGB frames.")
+        st.write("**Output:** `256` patch tokens (`16 x 16` grid) of dimension `1408`.")
+
+    with tabs[1]:
+        st.markdown("### 🔮 24-Layer Action-Conditioned Predictor (`vjepa2_ac_droid`)")
+        st.write("**Role:** Predicts future latent patch states conditioned on 7-DoF DROID robot actions.")
+        st.write("**Live FR10 Performance:** `0.553948` mean 1-step L1 prediction error (`0.541844` in `--pure_wm` mode).")
+
+    with tabs[2]:
+        st.markdown("### 🧠 Memory-Safe Windowing (`num_frames=16`)")
+        st.write("**Engineering Fix (`jepa_comparision_dec2026`):** Clamped `num_frames_enc=16` and `num_frames_pred=16` in `dino_wm_runner.py` to prevent a 69 GB causal-mask RAM OOM.")
+        st.write("**VRAM Usage:** `~5.37 GB` static / `~13.0 GB` peak on RTX 4070 16GB.")
+
+    with tabs[3]:
+        st.markdown("### 🎯 CEM Latent MPC (`deploy_config_fast.yaml`)")
+        st.write("**Config:** `cem_steps=3`, `samples=32`, `rollout=2`, `topk=6`.")
+        st.write("**FR10 Cycle Time (30 steps):** `3m 09s` live closed-loop (`~6.30 s/step`) | `2m 51s` `--pure_wm` (`~5.70 s/step`).")
+
+    with tabs[4]:
+        st.markdown("### 🦾 Fairino FR10 + ZED 3D Grounding")
+        st.write("**Role:** Pairs DROID world-model rollouts with ZED 3D extrinsic grounding (`Z >= 80.5 mm`) for reliable physical pick-and-place.")

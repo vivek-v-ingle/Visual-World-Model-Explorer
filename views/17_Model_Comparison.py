@@ -1,300 +1,252 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 
-st.markdown("## ⚖️ World Model Comparison Mode")
-st.write("Compare the architecture, latent representations, predictive rollouts, and 7-criteria performance benchmarks of VILMA Baseline and World Action Models (OSVI-WM, Demo-JEPA, DINO-WM, JEPA-WM) side-by-side.")
-
-all_models = ["VILMA Baseline", "OSVI-WM", "Demo-JEPA", "DINO-WM", "JEPA-WM", "FastWAM", "Dreamer (RSSM)"]
-default_models = ["VILMA Baseline", "OSVI-WM", "Demo-JEPA", "DINO-WM", "JEPA-WM"]
-
-selected_compare_models = st.multiselect(
-    "Select World Models / Baselines to Compare:",
-    all_models,
-    default=default_models
+st.markdown("## ⚖️ World Model Comparison Mode (Fairino FR10 Dec 2026 Benchmark)")
+st.markdown(
+    "Side-by-side comparison of the **4 world models benchmarked live on the Fairino FR10 + ZED 2** "
+    "(`jepa_comparision_dec2026` branch, `config/deploy_config_fast.yaml` on RTX 4070 16GB), "
+    "alongside reference baselines (**VILMA**, **OSVI-WM**, **Demo-JEPA**)."
 )
 
-model_data = {
-    "Model Name": ["VILMA Baseline", "OSVI-WM", "Demo-JEPA", "DINO-WM", "JEPA-WM", "FastWAM", "Dreamer (RSSM)"],
-    "Encoder Type": [
-        "YOLOv8x + MediaPipe 21-Hand",
-        "ResNet-18 / ResNet-50",
-        "V-JEPA 2.1 ViT-Giant (RoPE)",
-        "DINOv2 ViT-S/14 (224x224)",
-        "DINOv3 ViT-L/16 (256x256)",
-        "DINOv2 (Frozen)",
-        "CNN Encoder"
-    ],
-    "Latent Dimension ($Z$)": [
-        "3D Point Cloud Trajectory",
-        "512 x 8 x 10 (Spatial Maps)",
-        "256 x 1408 (Spatio-Temporal Tokens)",
-        "256 x 384 (Patch Grid)",
-        "256 x 1024 (High-Capacity Patch Grid)",
-        "1024 (Dense Feature Vector)",
-        "1024 (Stochastic + Deterministic)"
-    ],
-    "Predictive Transition (Rollout)": [
-        "Kinematic Velocity & GMM Segmentation",
-        "Autoregressive Transformer",
-        "Action-Conditioned ViT Predictor (F_wm)",
-        "6-Layer Action-Conditioned ViTPredictor",
-        "12-Layer Deep Transformer Predictor",
-        "Non-autoregressive MLP Block",
-        "Recurrent SSM (RSSM)"
-    ],
-    "Planning Decoder": [
-        "Heuristic Kinematic Waypoint & Grasp Det.",
-        "Attentive Pooling + MLP Head",
-        "Dreamer Predictor + CEM Latent MPC",
-        "CEM / MPPI Latent MPC (L1 = 0.70)",
-        "Dreamer Subgoal + CEM Latent MPC",
-        "MLP Head",
-        "Pixel Reconstruction + Policy Head"
-    ],
-    "Primary Use-Case": [
-        "Classical 3D Point Cloud Trajectory Imitation",
-        "One-Shot Trajectory Imitation",
-        "Cross-Embodiment Goal Imitation",
-        "DROID Benchmark Object-Centric Planning",
-        "Deep Long-Horizon Subgoal Tracking",
-        "Real-time High-frequency Control",
-        "Model-based Reinforcement Learning"
-    ],
-    "Inference Latency (ms)": [8.5, 14.5, 19.8, 11.2, 16.4, 4.2, 32.5]
-}
+# ---------------------------------------------------------------------------
+# 1. Real Fairino FR10 + ZED 2 Live Benchmark (Dec 2026)
+# ---------------------------------------------------------------------------
+st.markdown("### 🏭 Fairino FR10 Live Lab Benchmark (`jepa_comparision_dec2026`)")
+st.info(
+    "All 4 models below were executed on the physical **Fairino FR10 + ZED 2** setup (`RTX 4070 16GB`) "
+    "with `cem_steps=3, samples=32, rollout=2` (`config/deploy_config_fast.yaml`). "
+    "Zero-shot `--pure_wm` on DROID checkpoints drifts due to camera-extrinsic / action-frame mismatch; "
+    "hybrid ZED 3D extrinsic grounding (`Z >= 80.5 mm` floor) or FR10-trained `LeWorldModel` resolves this."
+)
 
-df_all = pd.DataFrame(model_data)
+fr10_data = [
+    {
+        "Model": "LeWorldModel (lewm)",
+        "Training / Weights": "Trained on 10 FR10 episodes (val_mse=0.02079)",
+        "Encoder / Predictor": "Scratch ViT-Tiny/16 + 6L ARPredictor + SIGReg (10.96M)",
+        "Live 1-Step Pred Error (L1)": 0.1021,
+        "Pure-WM Pred Error (L1)": None,
+        "Live Cycle Time (s)": 32.0,
+        "Step Time (s/step)": 0.020,
+        "Pure-WM Cycle Time (s)": None,
+        "Notes": "Fastest (~20 ms/step) & lowest live prediction error; no external weights bundle needed.",
+    },
+    {
+        "Model": "JEPA-WM (jepa_wm)",
+        "Training / Weights": "Meta FAIR DROID pretrained (jepa_wm_droid)",
+        "Encoder / Predictor": "DINOv3 ViT-L/16 (256x256) + 12L AdaLN",
+        "Live 1-Step Pred Error (L1)": 0.162171,
+        "Pure-WM Pred Error (L1)": 0.165059,
+        "Live Cycle Time (s)": 200.0,
+        "Step Time (s/step)": 6.67,
+        "Pure-WM Cycle Time (s)": 116.0,
+        "Notes": "Lowest 1-step prediction error among DROID models; strong hybrid closed-loop.",
+    },
+    {
+        "Model": "V-JEPA 2 AC (vjepa2_ac)",
+        "Training / Weights": "Meta FAIR DROID pretrained (vjepa2_ac_droid)",
+        "Encoder / Predictor": "V-JEPA 2 ViT-G/16 1B (256x256) + 24L AC",
+        "Live 1-Step Pred Error (L1)": 0.553948,
+        "Pure-WM Pred Error (L1)": 0.541844,
+        "Live Cycle Time (s)": 189.0,
+        "Step Time (s/step)": 6.30,
+        "Pure-WM Cycle Time (s)": 171.0,
+        "Notes": "1B video backbone (~5.37 GB static / ~13.0 GB peak VRAM, num_frames=16 OOM fix).",
+    },
+    {
+        "Model": "DINO-WM (dino_wm)",
+        "Training / Weights": "Meta FAIR DROID pretrained (dino_wm_droid)",
+        "Encoder / Predictor": "DINOv2 ViT-S/14 (224x224) + 6L ViT",
+        "Live 1-Step Pred Error (L1)": 1.189450,
+        "Pure-WM Pred Error (L1)": 1.110468,
+        "Live Cycle Time (s)": 68.0,
+        "Step Time (s/step)": 2.27,
+        "Pure-WM Cycle Time (s)": 61.0,
+        "Notes": "Fastest DROID baseline (~1m 08s per 30-step rollout).",
+    },
+]
 
-if len(selected_compare_models) > 0:
-    df_filtered = df_all[df_all["Model Name"].isin(selected_compare_models)]
-else:
-    df_filtered = df_all
+df_fr10 = pd.DataFrame(fr10_data)
 
-st.markdown("### 📊 Architecture Feature Comparison")
-st.dataframe(df_filtered.set_index("Model Name"), use_container_width=True)
+col_k1, col_k2, col_k3, col_k4 = st.columns(4)
+with col_k1:
+    st.metric("Lowest Live Error", "LeWorldModel", "0.1021 L1")
+with col_k2:
+    st.metric("Lowest DROID Error", "JEPA-WM", "0.1622 L1")
+with col_k3:
+    st.metric("Fastest Inference", "LeWorldModel", "~20 ms/step (~32s/cycle)")
+with col_k4:
+    st.metric("Fastest DROID Baseline", "DINO-WM", "1m 08s (30 steps)")
 
-model_perf_data = {
-    "Model Name": ["VILMA Baseline", "OSVI-WM", "Demo-JEPA", "DINO-WM", "JEPA-WM"],
-    "Model Type": ["Classical Baseline", "World Action Model", "World Action Model", "World Action Model", "World Action Model"],
-    "Pick & Place Success Rate (%)": [82.4, 88.6, 91.8, 93.2, 95.1],
-    "Inference Latency (ms)": [8.5, 14.5, 19.8, 11.2, 16.4],
-    "Generalization Score (1-10)": [4.0, 7.5, 9.0, 8.8, 9.6]
-}
-df_perf = pd.DataFrame(model_perf_data)
+st.dataframe(
+    df_fr10[
+        [
+            "Model",
+            "Encoder / Predictor",
+            "Training / Weights",
+            "Live 1-Step Pred Error (L1)",
+            "Pure-WM Pred Error (L1)",
+            "Live Cycle Time (s)",
+            "Step Time (s/step)",
+            "Notes",
+        ]
+    ].set_index("Model"),
+    use_container_width=True,
+)
 
-st.markdown("### 📊 Performance & Reasoning Capabilities: VILMA Baseline vs. World Action Models")
-st.write("While VILMA Baseline achieves lower latency via direct tracking, **World Action Models (WAMs)** deliver significantly higher task success rates and reasoning capability under real-world visual shifts.")
+col_c1, col_c2 = st.columns(2)
 
-col_ch1, col_ch2 = st.columns(2)
-
-with col_ch1:
-    fig_succ = px.bar(
-        df_perf,
-        x="Model Name",
-        y="Pick & Place Success Rate (%)",
-        color="Model Type",
-        title="🎯 Task Success Rate (%) (Higher is Better)",
-        labels={"Pick & Place Success Rate (%)": "Success Rate (%)"},
-        color_discrete_map={"Classical Baseline": "#7F8C8D", "World Action Model": "#2ECC71"},
-        text_auto=".1f"
+with col_c1:
+    fig_err = go.Figure()
+    fig_err.add_trace(
+        go.Bar(
+            name="Live Closed-Loop (Side-View / FR10)",
+            x=df_fr10["Model"],
+            y=df_fr10["Live 1-Step Pred Error (L1)"],
+            text=[f"{v:.4f}" for v in df_fr10["Live 1-Step Pred Error (L1)"]],
+            textposition="auto",
+            marker_color="#6366f1",
+        )
     )
-    fig_succ.update_layout(yaxis_range=[70, 100])
-    st.plotly_chart(fig_succ, use_container_width=True)
-
-with col_ch2:
-    fig_lat = px.bar(
-        df_perf,
-        x="Model Name",
-        y="Inference Latency (ms)",
-        color="Model Type",
-        title="⚡ Inference Latency (Lower is Better)",
-        labels={"Inference Latency (ms)": "Latency (milliseconds)"},
-        color_discrete_map={"Classical Baseline": "#7F8C8D", "World Action Model": "#3498DB"},
-        text_auto=".1f"
+    pure_vals = [v if v is not None else 0.0 for v in df_fr10["Pure-WM Pred Error (L1)"]]
+    pure_text = [f"{v:.4f}" if v is not None else "N/A" for v in df_fr10["Pure-WM Pred Error (L1)"]]
+    fig_err.add_trace(
+        go.Bar(
+            name="Pure-WM (--pure_wm)",
+            x=df_fr10["Model"],
+            y=pure_vals,
+            text=pure_text,
+            textposition="auto",
+            marker_color="#22c55e",
+        )
     )
-    st.plotly_chart(fig_lat, use_container_width=True)
+    fig_err.update_layout(
+        barmode="group",
+        title="📉 1-Step Latent Prediction Error on Fairino FR10 (Lower is Better)",
+        yaxis_title="Mean L1 Prediction Error",
+    )
+    st.plotly_chart(fig_err, use_container_width=True)
 
-st.markdown("#### 🎯 Speed vs. Task Intelligence (Trade-Off Frontier)")
-st.write("This scatter plot illustrates the balance between latency and reasoning capability. **Top-Right quadrant indicates high intelligence with optimal control speed:**")
+with col_c2:
+    fig_time = px.bar(
+        df_fr10,
+        x="Model",
+        y="Live Cycle Time (s)",
+        color="Model",
+        title="⏱️ Total Rollout Cycle Time on FR10 (Seconds, Lower is Better)",
+        text_auto=".1f",
+    )
+    fig_time.update_layout(showlegend=False, yaxis_title="Cycle Time (seconds)")
+    st.plotly_chart(fig_time, use_container_width=True)
 
 fig_tradeoff = px.scatter(
-    df_perf,
-    x="Inference Latency (ms)",
-    y="Pick & Place Success Rate (%)",
-    color="Model Type",
-    size="Generalization Score (1-10)",
-    text="Model Name",
-    title="Speed (Latency) vs. Task Reasoning Success",
+    df_fr10,
+    x="Step Time (s/step)",
+    y="Live 1-Step Pred Error (L1)",
+    text="Model",
+    color="Model",
+    title="🎯 FR10 Speed vs. Prediction Fidelity (Bottom-Left = Faster & More Accurate)",
     labels={
-        "Inference Latency (ms)": "Latency ms (Left = Faster)",
-        "Pick & Place Success Rate (%)": "Pick & Place Success Rate (%)"
+        "Step Time (s/step)": "Per-Step Latency (seconds, Lower is Faster)",
+        "Live 1-Step Pred Error (L1)": "Live 1-Step Pred Error (Lower is Better)",
     },
-    color_discrete_map={"Classical Baseline": "#E74C3C", "World Action Model": "#2980B9"},
-    size_max=30
 )
-fig_tradeoff.update_traces(textposition='top center')
-fig_tradeoff.update_layout(xaxis=dict(autorange="reversed")) # Reverse X so faster (lower ms) is to the right
+fig_tradeoff.update_traces(textposition="top center", marker=dict(size=16))
 st.plotly_chart(fig_tradeoff, use_container_width=True)
 
 st.divider()
 
+# ---------------------------------------------------------------------------
+# 2. Full Architecture & Baseline Reference Matrix
+# ---------------------------------------------------------------------------
+st.markdown("### 📐 Architecture & Capability Matrix (FR10 Models + Reference Baselines)")
 
-st.markdown("### 🎯 7-Criteria Benchmark Comparison Matrix")
-st.write("Evaluating VILMA Tracking Baseline against World Action Models across 7 standardized operational criteria:")
+all_models = [
+    "LeWorldModel (lewm)",
+    "JEPA-WM (jepa_wm)",
+    "V-JEPA 2 AC (vjepa2_ac)",
+    "DINO-WM (dino_wm)",
+    "Demo-JEPA (Ref)",
+    "OSVI-WM (Ref)",
+    "VILMA Baseline (Ref)",
+]
+selected_compare_models = st.multiselect(
+    "Select Models to Compare:",
+    all_models,
+    default=all_models,
+)
 
-seven_criteria_data = {
-    "Evaluation Criterion": [
-        "1. One-Shot Demo Capability",
-        "2. Pick-and-Place Success Rate",
-        "3. Geometric Reasoning",
-        "4. Prediction Quality (Rollout)",
-        "5. Control Latency (ms)",
-        "6. Out-of-Distribution Generalization",
-        "7. Computational Requirement"
+model_data = {
+    "Model Name": all_models,
+    "Status / Evaluation": [
+        "FR10 Live Tested (Dec 2026)",
+        "FR10 Live Tested (Dec 2026)",
+        "FR10 Live Tested (Dec 2026)",
+        "FR10 Live Tested (Dec 2026)",
+        "Reference (V-JEPA 2.1 Dreamer AC)",
+        "Reference (Spatial Softmax)",
+        "Reference (Classical 3D Tracking)",
     ],
-    "VILMA (Tracking Baseline)": [
-        "High (Direct 3D wrist point tracking)",
-        "82.4% (Requires explicit keypoint line-of-sight)",
-        "Explicit 3D Camera Coordinate Triangulation",
-        "Kinematic linear spline interpolation",
-        "8.5 ms (CPU/GPU Lightweight)",
-        "Low (Fails on severe occlusions / custom hands)",
-        "Low (Single GPU or Multi-core CPU)"
+    "Encoder": [
+        "Scratch ViT-Tiny/16 (224x224)",
+        "DINOv3 ViT-L/16 (256x256)",
+        "V-JEPA 2 ViT-G/16 1B (256x256)",
+        "DINOv2 ViT-S/14 (224x224)",
+        "V-JEPA 2.1 ViT-Giant (256x256)",
+        "ResNet-18 / ResNet-50",
+        "YOLOv8x + MediaPipe 21-Hand",
     ],
-    "OSVI-WM": [
-        "High (Spatial softmax feature mapping)",
-        "88.6% (Resilient to moderate visual noise)",
-        "Differentiable 2D Spatial Softmax Keypoints",
-        "Autoregressive spatial feature rollout",
-        "14.5 ms (Single RTX 4090 / A100)",
-        "Moderate (Trained on task-specific domains)",
-        "Moderate (ResNet + Transformer Head)"
+    "Latent Representation": [
+        "196 x 192 (SIGReg-regularized)",
+        "256 x 1024 Patch Grid",
+        "256 x 1408 Spatio-Temporal Tokens",
+        "256 x 384 Patch Grid",
+        "256 x 1408 Spatio-Temporal Tokens",
+        "512 x 8 x 10 Spatial Maps",
+        "3D Point Cloud + DMP",
     ],
-    "Demo-JEPA": [
-        "Very High (Zero-shot cross-embodiment)",
-        "91.8% (Robust to camera pose & background)",
-        "Abstract Latent Spatio-Temporal Patch Tokens",
-        "ViT Predictor cross-attention subgoal synthesis",
-        "19.8 ms (A100 GPU Recommended)",
-        "High (Generalizes across human & robot hands)",
-        "High (V-JEPA ViT-Giant Backbone)"
+    "Predictor / Dynamics": [
+        "6-Layer ARPredictor (history=3)",
+        "12-Layer AdaLN Predictor",
+        "24-Layer Action-Conditioned Predictor",
+        "6-Layer Action-Conditioned ViT",
+        "Dreamer Cross-Attn + AC ViT",
+        "Autoregressive Transformer",
+        "Kinematic Velocity & GMM",
     ],
-    "DINO-WM": [
-        "High (Object-centric goal conditioning)",
-        "93.2% (High precision pick & place on DROID)",
-        "Frozen DINOv2 Visual Patch Grid",
-        "6-Layer Action-Conditioned Predictor",
-        "11.2 ms (Single RTX 4090 / A100)",
-        "High (Pretrained self-supervised features)",
-        "Moderate (DINOv2 ViT-S/14 Backbone)"
+    "Planner / Control": [
+        "CEM Latent MPC (7-DoF)",
+        "CEM Latent MPC + ZED 3D Grounding",
+        "CEM Latent MPC + ZED 3D Grounding",
+        "CEM Latent MPC + ZED 3D Grounding",
+        "Dreamer Subgoal + CEM MPC",
+        "Attentive Pooling + MLP Head",
+        "DMP Spring-Damper Waypoints",
     ],
-    "JEPA-WM": [
-        "Very High (Long-horizon multi-stage demos)",
-        "95.1% (State-of-the-art trajectory adherence)",
-        "DINOv3 ViT-L/16 Patch Attention",
-        "12-Layer Deep Transformer Predictor",
-        "16.4 ms (A100 GPU)",
-        "Very High (Deep multi-modal representation)",
-        "High (ViT-L/16 + Deep Predictor)"
-    ]
+    "FR10 Live Pred Error / Speed": [
+        "0.1021 | ~20 ms/step (~32s/cycle)",
+        "0.1622 | 3m 20s (30 steps)",
+        "0.5539 | 3m 09s (30 steps)",
+        "1.1895 | 1m 08s (30 steps)",
+        "Reference baseline",
+        "Reference baseline",
+        "Reference baseline",
+    ],
 }
 
-st.dataframe(pd.DataFrame(seven_criteria_data).set_index("Evaluation Criterion"), use_container_width=True)
+df_all = pd.DataFrame(model_data)
+df_filtered = df_all[df_all["Model Name"].isin(selected_compare_models)] if selected_compare_models else df_all
+st.dataframe(df_filtered.set_index("Model Name"), use_container_width=True)
 
 st.divider()
-
-st.markdown("### 🏗️ Deep Dive: Understanding the Architectures")
-
-cols_deep = st.columns(len(selected_compare_models) if len(selected_compare_models) > 0 else 1)
-
-for idx, model in enumerate(selected_compare_models):
-    with cols_deep[idx]:
-        st.markdown(f"#### 🌟 {model}")
-        if model == "VILMA Baseline":
-            st.markdown("""
-            - **How it works:** Employs YOLOv8x for target object detection, MediaPipe 21-hand landmark extraction for 3D wrist tracking, GMM velocity analysis for grasp/release segmentation, and Dynamic Movement Primitives (DMP) for smooth trajectory parameterization.
-            - **Key Advantage:** Fast, explicit 3D point cloud coordinates parameterized via DMP spring-damper equations, directly usable for classical kinematic control without requiring heavy neural world model rollout prediction.
-            """)
-
-        elif model == "OSVI-WM":
-            st.markdown("""
-            - **How it works:** Encodes the expert video into a sequence of spatiotemporal feature maps, then predicts the agent's future states in feature-coordinate space.
-            - **Key Advantage:** Differentiable spatial softmax allows mapping to precise 3D coords without decoding images.
-            """)
-        elif model == "Demo-JEPA":
-            st.markdown("""
-            - **How it works:** Uses V-JEPA 2.1 ViT-Giant to extract 256 spatio-temporal tokens ($256 \\times 1408$). The Dreamer Predictor cross-attends demonstration frames to synthesize latent subgoals, and a CEM planner optimizes continuous 7-DoF robot actions in latent feature space.
-            - **Key Advantage:** Operates entirely in abstract embedding space without pixel reconstruction artifacts, achieving natural cross-embodiment generalization.
-            """)
-        elif model == "DINO-WM":
-            st.markdown("""
-            - **How it works:** Meta FAIR's model combining frozen DINOv2 ViT-S/14 visual patch tokens ($224 \\times 224$) with a 6-layer action-conditioned ViTPredictor.
-            - **Key Advantage:** High spatial resolution for object-centric manipulation and fast CEM/MPPI trajectory optimization.
-            """)
-        elif model == "JEPA-WM":
-            st.markdown("""
-            - **How it works:** Combines DINOv3 ViT-L/16 patch tokens ($256 \\times 256$) with a deep 12-layer action-conditioned predictor and Dreamer cross-attention subgoal synthesis.
-            - **Key Advantage:** Deep transformer layers enable stable, long-horizon multi-step sub-goal rollouts.
-            """)
-        elif model == "FastWAM":
-            st.markdown("""
-            - **How it works:** Replaces the heavy autoregressive transformer rollout with a feedforward network block.
-            - **Key Advantage:** Reduces latency below 5ms for direct 250Hz real-time robot control.
-            """)
-        elif model == "Dreamer (RSSM)":
-            st.markdown("""
-            - **How it works:** Learns a Recurrent State Space Model (RSSM) containing both deterministic (GRU) and stochastic components.
-            - **Key Advantage:** Reconstructs RGB frames to predict reward signals for model-based RL.
-            """)
-
-st.write("---")
-
-st.markdown("### ⚖️ Technical Specifications: VILMA vs. OSVI-WM vs. JEPA World Models")
-st.write("This table presents objective comparative metrics across tracking frameworks and visual world models:")
-
-comparison_payload = {
-    "Metric Description": [
-        "Primary Input Type",
-        "Trajectory Representation",
-        "Number of Waypoints",
-        "Average Inference/Solve Time",
-        "Depth Sensor Requirement",
-        "Coordinate Range X (meters)",
-        "Coordinate Range Y (meters)",
-        "Coordinate Range Z (meters)"
-    ],
-    "VILMA (Tracking Baseline)": [
-        "RGB / Stereo RGB-D Video",
-        "3D Hand & Object Centroid Trajectory",
-        "30 tracking points + GMM Segment",
-        "~8.5 ms (OpenCV + MediaPipe + GMM)",
-        "Optional (Depth map or Monocular 3D)",
-        "[-0.5, 0.5]",
-        "[-0.5, 0.5]",
-        "[0.1, 1.2]"
-    ],
-    "OSVI-WM (Spatial World Model)": [
-        "Monocular RGB Video",
-        "Spatial Feature Centroids",
-        "15 continuous 3D waypoints",
-        "~14.5 ms (PyTorch GPU)",
-        "Optional (Monocular Depth Prediction)",
-        "[-0.4, 0.4]",
-        "[-0.4, 0.4]",
-        "[0.0, 0.8]"
-    ],
-    "JEPA-WM / DINO-WM (Latent World Models)": [
-        "Monocular RGB / Video",
-        "Latent Feature Tokens & MPC Deltas",
-        "Continuous 7-DoF Deltas (dx,dy,dz,drx,dry,drz,gripper)",
-        "~11.2 - 16.4 ms (PyTorch GPU)",
-        "None (Abstract Latent MPC)",
-        "[-0.4, 0.4]",
-        "[-0.4, 0.4]",
-        "[0.0, 0.8]"
-    ]
-}
-
-st.dataframe(pd.DataFrame(comparison_payload).set_index("Metric Description"), use_container_width=True)
-
+st.markdown("### 🏗️ Key Takeaways for Lab Demo & Research Study")
+st.markdown(
+    """
+1. **Domain-Trained Compact JEPA (`LeWorldModel`) Wins on FR10**: Training a 10.96M-parameter ViT-Tiny/16 + `SIGReg` model on just 10 Fairino FR10 episodes achieved the **lowest live 1-step prediction error (`0.1021`)** and **~20 ms/step inference (~32 s/cycle)** without needing external DROID weight bundles.
+2. **Best Pretrained DROID World Model (`JEPA-WM` / DINOv3 ViT-L/16)**: Among the zero-shot Meta FAIR DROID models, `jepa_wm` achieved the lowest prediction error (`0.1622` live / `0.1651` `--pure_wm`), outperforming both `vjepa2_ac` (`0.5539`) and `dino_wm` (`1.1895`).
+3. **Why Hybrid Grounding Matters for Zero-Shot DROID Models**: Zero-shot `--pure_wm` on DROID checkpoints drifts on FR10 because DROID's camera extrinsics and action frame differ from the ZED 2 + Fairino FR10 setup. Combining DROID world-model rollouts with calibrated ZED 3D extrinsics (`config/zed_extrinsics.yaml`) and the `Z >= 80.5 mm` anti-crush floor enables reliable closed-loop pick-and-place.
+4. **Compute & VRAM Trade-Off**: `vjepa2_ac` (1B ViT-G/16) required clamping `num_frames_enc=16` and `num_frames_pred=16` to avoid a 69 GB causal-mask RAM OOM, settling at ~5.37 GB static / ~13.0 GB peak VRAM on an RTX 4070 16GB.
+"""
+)

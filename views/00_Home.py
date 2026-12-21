@@ -206,6 +206,102 @@ elif manager.active_backend_name == "JEPA-WM":
     ```
     """)
 
+elif manager.active_backend_name == "LeWorldModel":
+    col_main, col_stats = st.columns([2, 1])
+    with col_main:
+        st.markdown('<div class="model-badge">LeWorldModel (FR10) Active</div>', unsafe_allow_html=True)
+        st.markdown(r"""
+        ### ⚡ LeWorldModel (`lewm`): End-to-End Pixel JEPA + SIGReg
+        **LeWorldModel** is a compact, domain-trained world model (**10.96M parameters**) trained directly on **10 Fairino FR10 pick-and-place episodes** (`val_mse = 0.02079`), achieving the **fastest inference (~20 ms/step)** and **lowest live 1-step prediction error (`0.1021`)**:
+
+        1. **Scratch ViT-Tiny/16 Encoder + MLP Projector:** Encodes 224×224 RGB frames into compact 192-dim latent embeddings (`196` patch tokens `[14×14]`).
+        2. **Action Embedder:** Projects 7-DoF Fairino delta actions $[\Delta x, \Delta y, \Delta z, \Delta r_x, \Delta r_y, \Delta r_z, \text{gripper}]$ into 192-dim conditioning tokens.
+        3. **6-Layer Autoregressive `ARPredictor`:** Rolls out future latent embeddings over a `history=3` context window (`6` heads, `768` MLP dim).
+        4. **SIGReg + Next-Embedding MSE:** Self-supervised isotropic Gaussian regularization prevents representation collapse without needing external pretrained weights.
+        5. **CEM Latent MPC (`LeWMRunner`):** Optimizes 7-DoF actions in ~20 ms/step (`~32 s` per 40-step cycle) with ZED 3D grounding and `Z >= 80.5 mm` anti-crush floor.
+        """)
+
+        st.info("💡 **Next Step:** Use the sidebar to open **`LeWorldModel FR10 Pipeline`** or **`Architecture Explorer`** to inspect the 10.96M-parameter pipeline.")
+
+    with col_stats:
+        st.markdown('<div class="model-card">', unsafe_allow_html=True)
+        st.markdown("### ⚙️ LeWorldModel Specifications")
+        st.write("- **Backbone:** Scratch ViT-Tiny/16 + MLP (`224 x 224`)")
+        st.write("- **Latent Dimension ($Z$):** `196 x 192` (`14x14` patch grid)")
+        st.write("- **Predictor:** 6-Layer `ARPredictor` (`history=3`, 6 heads)")
+        st.write("- **Total Parameters:** `10.96M` (`val_mse = 0.02079`)")
+        st.write("- **FR10 Live Speed:** **~20 ms/step** (`~32 s` / 40-step cycle)")
+        st.write("- **FR10 Live 1-Step Error:** **`0.1021`** (Lowest of all 4 models)")
+        st.write("- **Target Robot:** Fairino FR10 + ZED 2")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown("### 🗺️ LeWorldModel (`lewm`) Pipeline Flowchart")
+    st.markdown("""
+    ```mermaid
+    graph TD
+        classDef stage fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
+        classDef tensor fill:#064e3b,stroke:#34d399,stroke-width:1px,color:#f8fafc;
+
+        O[📷 1. Live ZED 224x224 RGB History t-2..t] --> E[🔎 2. Scratch ViT-Tiny/16 + MLP Projector]
+        G[🎯 3. Reference Goal Frame o_goal] --> E
+        E -->|192-dim Latent Embeddings z_t-2:t| AR[🔮 4. 6-Layer ARPredictor + SIGReg]
+        A[🦾 5. Candidate 7-DoF Actions] -->|Action Embedder 192-dim| AR
+        AR -->|Predicted Next Embeddings z_hat_t+1:t+H| CEM[⚡ 6. CEM Latent Planner ~20 ms/step]
+        CEM -->|Optimal 7-DoF Delta + ZED 3D Grounding| R[🦾 7. Fairino FR10 Execution Z >= 80.5mm]
+
+        class O,E,AR,CEM,R stage;
+        class G,A tensor;
+    ```
+    """)
+
+elif manager.active_backend_name == "V-JEPA 2 AC":
+    col_main, col_stats = st.columns([2, 1])
+    with col_main:
+        st.markdown('<div class="model-badge">V-JEPA 2 AC Active</div>', unsafe_allow_html=True)
+        st.markdown(r"""
+        ### 🎬 V-JEPA 2 AC (`vjepa2_ac`): 1B Spatio-Temporal Video World Model
+        **V-JEPA 2 AC** (Meta FAIR `vjepa2_ac_droid`) pairs a **1-Billion parameter ViT-G/16** video encoder with a **24-layer Action-Conditioned Predictor**, benchmarked live on the Fairino FR10 + ZED 2:
+
+        1. **V-JEPA 2 ViT-G/16 (1B) Encoder:** Encodes 256×256 RGB frames into high-capacity spatio-temporal patch tokens `[B, 256, 1408]`.
+        2. **Memory-Safe Windowing (`num_frames=16`):** Clamps `num_frames_enc=16` and `num_frames_pred=16` to prevent 69 GB causal-mask RAM OOM (~5.37 GB static / ~13.0 GB peak VRAM on RTX 4070 16GB).
+        3. **24-Layer Action-Conditioned Predictor:** Models fine-grained latent transitions conditioned on 7-DoF DROID-frame delta actions.
+        4. **CEM Latent MPC (`deploy_config_fast.yaml`):** Optimizes 7-DoF deltas (`cem_steps=3, samples=32, rollout=2`) achieving `0.5539` live 1-step error (`0.5418` in `--pure_wm`).
+        5. **ZED 3D Grounding + Anti-Crush Floor:** Bridges DROID camera-frame mismatch to physical Fairino FR10 coordinates (`Z >= 80.5 mm`).
+        """)
+
+        st.info("💡 **Next Step:** Use the sidebar to open **`V-JEPA 2 AC Pipeline`** or **`Architecture Explorer`** to inspect the 24-layer predictor.")
+
+    with col_stats:
+        st.markdown('<div class="model-card">', unsafe_allow_html=True)
+        st.markdown("### ⚙️ V-JEPA 2 AC Specifications")
+        st.write("- **Backbone:** V-JEPA 2 ViT-G/16 1B (`256 x 256`)")
+        st.write("- **Latent Dimension ($Z$):** `256 x 1408` (`16x16` patch grid)")
+        st.write("- **Predictor Depth:** 24-Layer Action-Conditioned Transformer")
+        st.write("- **VRAM Footprint:** ~5.37 GB static / ~13.0 GB peak (RTX 4070)")
+        st.write("- **FR10 Cycle Time (30 steps):** `3m 09s` live | `2m 51s` `--pure_wm`")
+        st.write("- **FR10 1-Step Error:** `0.5539` live | `0.5418` `--pure_wm`")
+        st.write("- **Target Robots:** DROID benchmark, Fairino FR10")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown("### 🗺️ V-JEPA 2 AC (`vjepa2_ac`) Pipeline Flowchart")
+    st.markdown("""
+    ```mermaid
+    graph TD
+        classDef stage fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#f8fafc;
+        classDef tensor fill:#064e3b,stroke:#34d399,stroke-width:1px,color:#f8fafc;
+
+        O[📷 1. Live ZED 256x256 RGB Frame] --> E[🔎 2. V-JEPA 2 ViT-G/16 1B Encoder]
+        G[🎯 3. Reference Goal Frame o_goal] --> E
+        E -->|256 Tokens x 1408 Dim| AC[🔮 4. 24-Layer Action-Conditioned Predictor]
+        A[🦾 5. Candidate 7-DoF Actions] -->|Conditioning num_frames=16| AC
+        AC -->|Predicted Latent States z_hat_t+1:t+H| CEM[🎯 6. CEM Latent MPC Planner]
+        CEM -->|7-DoF Deltas + ZED 3D Grounding| R[🦾 7. Fairino FR10 Execution Z >= 80.5mm]
+
+        class O,E,AC,CEM,R stage;
+        class G,A tensor;
+    ```
+    """)
+
 elif manager.active_backend_name == "VILMA Baseline":
     col_main, col_stats = st.columns([2, 1])
     with col_main:
